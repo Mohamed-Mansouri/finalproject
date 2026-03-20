@@ -1,0 +1,322 @@
+================================================================================
+                    PROJECT FOLDER & FILE STRUCTURE
+================================================================================
+
+Project: MovieLens 25M Recommendation System - Team Edition
+Location: ml-25m/
+Status: COMPLETE & READY FOR DISTRIBUTION
+
+================================================================================
+                          FULL PROJECT TREE
+================================================================================
+
+ml-25m/
+│
+├─ DOCUMENTATION (Read These First!)
+│  ├─ TEAM_GUIDE.md                    [⭐ START HERE]
+│  ├─ MEMBER_ASSIGNMENTS.md            [Individual instructions]
+│  ├─ PROJECT_READY_FOR_TEAM.md        [Distribution checklist]
+│  ├─ Features/README.md               [Features folder guide]
+│  ├─ GITHUB_WORKFLOW.md               [Git workflow]
+│  ├─ QUICK_START.md                   [Quick start guide]
+│  └─ IMPLEMENTATION_SUMMARY.txt       [Project summary]
+│
+├─ 📁 Features/                         [⭐ MAIN TEAM WORK AREA]
+│  ├─ 📁 Classification/               [MEMBER 1 - Genre Prediction]
+│  │  ├─ __init__.py                   [Module init]
+│  │  ├─ config.py                     [Task hyperparameters - TUNE THESE]
+│  │  ├─ models.py                     [KNN, SVM, XGBoost - IMPROVE THESE]
+│  │  ├─ train.py                      [Training pipeline - RUN THIS]
+│  │  ├─ 📁 models/                    [Saved model files (empty at start)]
+│  │  └─ 📁 logs/                      [Training logs (empty at start)]
+│  │
+│  ├─ 📁 Regression/                   [MEMBER 2 - Rating Prediction]
+│  │  ├─ __init__.py                   [Module init]
+│  │  ├─ config.py                     [Task hyperparameters - TUNE THESE]
+│  │  ├─ models.py                     [Ridge, Polynomial, RF - IMPROVE THESE]
+│  │  ├─ train.py                      [Training pipeline - RUN THIS]
+│  │  ├─ 📁 models/                    [Saved model files (empty at start)]
+│  │  └─ 📁 logs/                      [Training logs (empty at start)]
+│  │
+│  ├─ 📁 Clustering/                   [MEMBER 3 - User Segmentation]
+│  │  ├─ __init__.py                   [Module init]
+│  │  ├─ config.py                     [Task hyperparameters - TUNE THESE]
+│  │  ├─ models.py                     [K-Means, DBSCAN, PCA - IMPROVE THESE]
+│  │  ├─ train.py                      [Training pipeline - RUN THIS]
+│  │  ├─ 📁 models/                    [Saved model files (empty at start)]
+│  │  └─ 📁 logs/                      [Training logs (empty at start)]
+│  │
+│  ├─ 📁 Recommendation/               [MEMBER 4 - Hybrid Recommendations]
+│  │  ├─ __init__.py                   [Module init]
+│  │  ├─ config.py                     [Task hyperparameters - TUNE THESE]
+│  │  ├─ models.py                     [Collaborative/Content/Hybrid - IMPROVE]
+│  │  ├─ train.py                      [Training pipeline - RUN THIS]
+│  │  ├─ 📁 models/                    [Saved model files (empty at start)]
+│  │  └─ 📁 logs/                      [Training logs (empty at start)]
+│  │
+│  └─ README.md                        [Features folder detailed guide]
+│
+├─ 📁 core/                            [⭐ SHARED BASELINE - All use this]
+│  ├─ __init__.py                      [Package init]
+│  ├─ config.py                        [Global configuration & hyperparameters]
+│  ├─ data_loader.py                   [Load CSV files]
+│  └─ utils.py                         [Utility functions]
+│
+├─ 📁 data/                            [📂 DATA FOLDER - User must populate]
+│  └─ raw/
+│     ├─ ratings.csv                   [25M+ user ratings]
+│     ├─ movies.csv                    [62K+ movies]
+│     ├─ tags.csv                      [User-applied tags]
+│     ├─ genome-scores.csv             [Tag relevance scores]
+│     └─ genome-tags.csv               [Tag definitions]
+│
+├─ 📁 models/                          [📂 MODELS DIR - Created at runtime]
+│  ├─ clf/                             [Classification saved models]
+│  ├─ reg/                             [Regression saved models]
+│  ├─ clust/                           [Clustering saved models]
+│  └─ reco/                            [Recommendation saved models]
+│
+├─ 📁 app/                             [Web app interface - future dev]
+│  ├─ __init__.py
+│  ├─ app.py
+│  ├─ utils.py
+│  └─ 📁 pages/
+│     ├─ 1_Regression.py
+│     ├─ 2_Classification.py
+│     ├─ 3_Recommendation.py
+│     └─ 4_Clustering.py
+│
+├─ 📁 scripts/                         [Utility scripts]
+│  ├─ train_all.py                     [Train all models]
+│  └─ evaluate_models.py               [Evaluate performance]
+│
+├─ .gitignore                          [Git ignore configuration]
+├─ requirements.txt                    [Python dependencies]
+├─ README.txt                          [Main project README]
+└─ PROJECT_STRUCTURE.txt               [This file]
+
+================================================================================
+                          FILE STATISTICS
+================================================================================
+
+PYTHON FILES:
+  Features/Classification/: 4 files (~350 lines)
+  Features/Regression/:     4 files (~350 lines)
+  Features/Clustering/:     4 files (~320 lines)
+  Features/Recommendation/: 4 files (~380 lines)
+  core/:                    4 files (~200 lines)
+  app/:                     6 files
+  scripts/:                 2 files
+  ─────────────────────────────────────
+  TOTAL:                    30+ files (~2,500 lines of code)
+
+DOCUMENTATION FILES:
+  TEAM_GUIDE.md:           ~500 lines
+  MEMBER_ASSIGNMENTS.md:   ~400 lines
+  Features/README.md:      ~200 lines
+  PROJECT_READY_FOR_TEAM.md: ~300 lines
+  IMPLEMENTATION_SUMMARY.txt: ~400 lines
+  Other guides:            ~1,000 lines
+  ─────────────────────────────────────
+  TOTAL:                   ~2,800 lines of documentation
+
+TOTAL PROJECT:             ~5,300 lines (code + docs)
+
+================================================================================
+                        WHAT EACH MEMBER GETS
+================================================================================
+
+MEMBER 1 - CLASSIFICATION
+├─ Features/Classification/
+│  ├─ __init__.py              (Empty module marker)
+│  ├─ config.py                (Tune KNN neighbors, SVM kernel, XGBoost params)
+│  ├─ models.py                (KNN, SVM, XGBoost - ~200 lines)
+│  ├─ train.py                 (Data prep + training - ~150 lines)
+│  ├─ models/                  (Output directory for saved models)
+│  └─ logs/                    (Output directory for training logs)
+├─ MEMBER_ASSIGNMENTS.md       (Your quick start guide)
+├─ TEAM_GUIDE.md              (Project overview)
+└─ Features/README.md         (Details about all tasks)
+
+MEMBER 2 - REGRESSION
+├─ Features/Regression/
+│  ├─ __init__.py              (Empty module marker)
+│  ├─ config.py                (Tune Ridge alpha, Polynomial degree, RF params)
+│  ├─ models.py                (Ridge, Polynomial, RandomForest - ~200 lines)
+│  ├─ train.py                 (Data prep + training - ~150 lines)
+│  ├─ models/                  (Output directory for saved models)
+│  └─ logs/                    (Output directory for training logs)
+├─ MEMBER_ASSIGNMENTS.md       (Your quick start guide)
+├─ TEAM_GUIDE.md              (Project overview)
+└─ Features/README.md         (Details about all tasks)
+
+MEMBER 3 - CLUSTERING
+├─ Features/Clustering/
+│  ├─ __init__.py              (Empty module marker)
+│  ├─ config.py                (Tune K-Means k, DBSCAN eps/min_samples)
+│  ├─ models.py                (K-Means, DBSCAN, PCA - ~200 lines)
+│  ├─ train.py                 (Data prep + training - ~150 lines)
+│  ├─ models/                  (Output directory for saved models)
+│  └─ logs/                    (Output directory for training logs)
+├─ MEMBER_ASSIGNMENTS.md       (Your quick start guide)
+├─ TEAM_GUIDE.md              (Project overview)
+└─ Features/README.md         (Details about all tasks)
+
+MEMBER 4 - RECOMMENDATION
+├─ Features/Recommendation/
+│  ├─ __init__.py              (Empty module marker)
+│  ├─ config.py                (Tune KNN neighbors, hybrid weights)
+│  ├─ models.py                (Collab, Content, Hybrid - ~250 lines)
+│  ├─ train.py                 (Data prep + training - ~130 lines)
+│  ├─ models/                  (Output directory for saved models)
+│  └─ logs/                    (Output directory for training logs)
+├─ MEMBER_ASSIGNMENTS.md       (Your quick start guide)
+├─ TEAM_GUIDE.md              (Project overview)
+└─ Features/README.md         (Details about all tasks)
+
+ALL MEMBERS SHARE:
+├─ core/                       (Shared utilities)
+├─ data/raw/                   (Shared data files)
+├─ models/                     (Where all save trained models)
+└─ Documentation files         (Guides and references)
+
+================================================================================
+                         WHAT TO EDIT vs WHAT TO LEAVE
+================================================================================
+
+✅ EDIT (Your Folder - Features/YourTask/):
+  • config.py       - Tune hyperparameters for your task
+  • models.py       - Improve model implementations
+  • train.py        - Enhance feature engineering and pipelines
+
+❌ DON'T EDIT (Without Discussion):
+  • core/           - Shared utilities
+  • Other members'  - Their Features/OtherTask/ folders
+  • app/            - Web app (future)
+  • scripts/        - Utility scripts
+
+📋 REFERENCE (Read-Only):
+  • data/raw/       - Data files for all to use
+  • Documentation   - Guides and references
+  • models/         - Output directory (created when you train)
+
+================================================================================
+                        QUICK START BY MEMBER
+================================================================================
+
+MEMBER 1 (Classification):
+  $ git checkout -b member1/classification-improvements
+  $ cd Features/Classification/
+  $ python train.py
+  [Review metrics and improve]
+  $ git add Features/Classification/
+  $ git commit -m "Feature: Improve classification accuracy"
+  $ git push origin member1/classification-improvements
+
+MEMBER 2 (Regression):
+  $ git checkout -b member2/regression-improvements
+  $ cd Features/Regression/
+  $ python train.py
+  [Review metrics and improve]
+  $ git add Features/Regression/
+  $ git commit -m "Feature: Improve regression RMSE"
+  $ git push origin member2/regression-improvements
+
+MEMBER 3 (Clustering):
+  $ git checkout -b member3/clustering-improvements
+  $ cd Features/Clustering/
+  $ python train.py
+  [Review metrics and improve]
+  $ git add Features/Clustering/
+  $ git commit -m "Feature: Improve clustering silhouette"
+  $ git push origin member3/clustering-improvements
+
+MEMBER 4 (Recommendation):
+  $ git checkout -b member4/recommendation-improvements
+  $ cd Features/Recommendation/
+  $ python train.py
+  [Review metrics and improve]
+  $ git add Features/Recommendation/
+  $ git commit -m "Feature: Improve recommendation system"
+  $ git push origin member4/recommendation-improvements
+
+================================================================================
+                          KEY FILE SIZES
+================================================================================
+
+Classification:
+  - models.py: ~200 lines (6.3 KB)
+  - train.py:  ~150 lines (4.1 KB)
+  - config.py: ~50 lines (1.4 KB)
+
+Regression:
+  - models.py: ~200 lines (6.6 KB)
+  - train.py:  ~150 lines (3.8 KB)
+  - config.py: ~50 lines (1.0 KB)
+
+Clustering:
+  - models.py: ~220 lines (6.9 KB)
+  - train.py:  ~100 lines (2.7 KB)
+  - config.py: ~30 lines (0.9 KB)
+
+Recommendation:
+  - models.py: ~250 lines (8.7 KB)
+  - train.py:  ~130 lines (3.6 KB)
+  - config.py: ~30 lines (0.9 KB)
+
+Core:
+  - data_loader.py: ~130 lines (3.7 KB)
+  - config.py:      ~75 lines (2.2 KB)
+  - utils.py:       variable size
+
+Documentation:
+  - TEAM_GUIDE.md:             ~500 lines (20 KB)
+  - MEMBER_ASSIGNMENTS.md:     ~400 lines (15 KB)
+  - Features/README.md:        ~200 lines (8 KB)
+  - PROJECT_READY_FOR_TEAM.md: ~300 lines (12 KB)
+
+================================================================================
+                          NEXT STEPS
+================================================================================
+
+1. ✅ PROJECT STRUCTURE CREATED
+   All files and folders are in place
+
+2. ⏳ SETUP DATA
+   Download MovieLens 25M and extract CSV to data/raw/
+
+3. ⏳ INITIALIZE GIT
+   git init && git add . && git commit -m "Initial setup"
+
+4. ⏳ PUSH TO GITHUB
+   Create repo on GitHub and push
+
+5. ⏳ SEND TO TEAM
+   Share repo link and TEAM_GUIDE.md with each member
+
+6. ⏳ TEAM SETUP
+   Each member clones, creates branch, runs training
+
+7. ⏳ DEVELOPMENT
+   Each member improves their models
+
+8. ⏳ PULL REQUESTS
+   Create PRs for team review
+
+9. ⏳ MERGE
+   Merge improvements to main
+
+10. ⏳ CELEBRATE
+    Project complete!
+
+================================================================================
+                     READY FOR TEAM DISTRIBUTION!
+================================================================================
+
+This project is fully structured and documented.
+Each member has everything they need in their folder.
+Send TEAM_GUIDE.md and their section of MEMBER_ASSIGNMENTS.md to get started!
+
+Good luck! 🚀
+
+================================================================================

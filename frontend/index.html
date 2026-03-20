@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Movie Genre Classification</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 900px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            color: #333;
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .form-section {
+            margin-bottom: 30px;
+        }
+
+        .form-section h2 {
+            color: #333;
+            font-size: 18px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .form-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .input-wrapper {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .input-wrapper label {
+            color: #555;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+        }
+
+        .input-wrapper input,
+        .input-wrapper select {
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .input-wrapper input:focus,
+        .input-wrapper select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            flex: 1;
+            min-width: 150px;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+
+        .model-selector {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .model-selector label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            color: #555;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .model-selector input[type="radio"] {
+            cursor: pointer;
+            width: 16px;
+            height: 16px;
+        }
+
+        .result-section {
+            background: #f9f9f9;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .result-section.show {
+            display: block;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .result-section h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 16px;
+        }
+
+        .prediction-box {
+            background: white;
+            border-left: 4px solid #667eea;
+            padding: 20px;
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+
+        .prediction-label {
+            color: #999;
+            font-size: 12px;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+
+        .prediction-value {
+            color: #333;
+            font-size: 32px;
+            font-weight: 700;
+        }
+
+        .confidence {
+            color: #667eea;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+
+        .user-stats {
+            background: #f0f7ff;
+            padding: 12px;
+            border-radius: 5px;
+            margin-top: 15px;
+            font-size: 13px;
+            color: #555;
+        }
+
+        .user-stats strong {
+            color: #333;
+        }
+
+        .error {
+            background: #fee;
+            border-left: 4px solid #f66;
+            padding: 15px;
+            border-radius: 5px;
+            color: #c33;
+            font-size: 14px;
+        }
+
+        .success {
+            background: #efe;
+            border-left: 4px solid #6f6;
+            padding: 15px;
+            border-radius: 5px;
+            color: #363;
+            font-size: 14px;
+        }
+
+        .loading {
+            text-align: center;
+            color: #667eea;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #f0f0f0;
+            border-top: 2px solid #667eea;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .info-box {
+            background: #f0f7ff;
+            border-left: 4px solid #667eea;
+            padding: 12px;
+            border-radius: 5px;
+            font-size: 13px;
+            color: #555;
+            margin-bottom: 20px;
+        }
+
+        .features-display {
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 12px;
+            margin-top: 10px;
+            font-size: 13px;
+            max-height: 200px;
+            overflow-y: auto;
+            color: #555;
+        }
+
+        .feature-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .feature-item:last-child {
+            border-bottom: none;
+        }
+
+        .feature-name {
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .feature-value {
+            color: #333;
+            font-weight: 500;
+        }
+
+        .nav-links {
+            text-align: center;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+        }
+
+        .nav-links a {
+            color: #667eea;
+            text-decoration: none;
+            margin: 0 10px;
+            font-size: 14px;
+        }
+
+        .nav-links a:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+
+            .header h1 {
+                font-size: 22px;
+            }
+
+            .form-group {
+                grid-template-columns: 1fr;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+
+            .btn {
+                width: 100%;
+            }
+
+            .model-selector {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎬 Movie Genre Classification</h1>
+            <p>Predict user's preferred movie genre from real MovieLens data</p>
+        </div>
+
+        <div class="info-box">
+            <strong>ℹ️ How it works:</strong> Enter a user ID from the MovieLens dataset. The system loads their real rating history, calculates 42 features, and predicts their favorite genre.
+        </div>
+
+        <form id="classificationForm">
+            <div class="form-section">
+                <h2>Select User</h2>
+                <div class="form-group">
+                    <div class="input-wrapper">
+                        <label>User ID</label>
+                        <input type="number" id="userId" placeholder="e.g., 1, 50, 100..." min="1" value="1" required>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h2>Model Selection</h2>
+                <div class="model-selector">
+                    <label>
+                        <input type="radio" name="model" value="svm" checked>
+                        <strong>SVM</strong> (Best - 90% accuracy) ⭐
+                    </label>
+                    <label>
+                        <input type="radio" name="model" value="xgboost">
+                        <strong>XGBoost</strong> (85% accuracy)
+                    </label>
+                    <label>
+                        <input type="radio" name="model" value="knn">
+                        <strong>KNN</strong> (75% accuracy)
+                    </label>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button type="submit" class="btn btn-primary">Analyze User & Predict</button>
+                <button type="button" class="btn btn-secondary" onclick="clearForm()">Clear</button>
+            </div>
+        </form>
+
+        <div class="result-section" id="resultSection">
+            <h3>Analysis Results</h3>
+            <div id="resultContent"></div>
+        </div>
+
+        <div class="nav-links">
+            <a href="index.html">Classification</a>
+            <span style="color: #ccc;">|</span>
+            <a href="regression.html">Rating Prediction</a>
+            <span style="color: #ccc;">|</span>
+            <a href="clustering.html">Clustering</a>
+            <span style="color: #ccc;">|</span>
+            <a href="recommendation.html">Recommendations →</a>
+        </div>
+    </div>
+
+    <script>
+        const GENRES = [
+            "(no genres listed)", "Action", "Adventure", "Animation", "Children", "Comedy",
+            "Crime", "Documentary", "Drama", "Fantasy", "Film-Noir", "Horror", "IMAX",
+            "Musical", "Mystery", "Romance", "Sci-Fi", "Thriller", "War", "Western"
+        ];
+
+        // Clear form
+        function clearForm() {
+            document.getElementById('classificationForm').reset();
+            document.getElementById('resultSection').classList.remove('show');
+        }
+
+        // Format prediction result
+        function formatPrediction(data, userStats) {
+            const genreId = data.prediction;
+            const genreName = GENRES[genreId] || `Genre ${genreId}`;
+
+            let html = `
+                <div class="prediction-box">
+                    <div class="prediction-label">Predicted Favorite Genre</div>
+                    <div class="prediction-value">🎬 ${genreName}</div>
+                    <div class="prediction-label" style="margin-top: 15px;">Model Used</div>
+                    <div style="color: #333; font-weight: 600; margin-bottom: 10px;">${data.model.toUpperCase()}</div>
+            `;
+
+            if (data.confidence !== null) {
+                const confidencePercent = (data.confidence * 100).toFixed(1);
+                html += `
+                    <div class="confidence">
+                        Confidence: ${confidencePercent}%
+                    </div>
+                `;
+            }
+
+            if (userStats) {
+                html += `
+                    <div class="user-stats">
+                        <div><strong>User ID:</strong> ${userStats.user_id}</div>
+                        <div><strong>Movies Rated:</strong> ${userStats.movie_count}</div>
+                        <div><strong>Avg Rating:</strong> ${userStats.avg_rating.toFixed(2)}/5.0</div>
+                        <div><strong>Rating Std Dev:</strong> ${userStats.rating_std.toFixed(2)}</div>
+                    </div>
+                `;
+            }
+
+            html += `</div>`;
+            return html;
+        }
+
+        // Handle form submission
+        document.getElementById('classificationForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const userId = parseInt(document.getElementById('userId').value);
+            const model = document.querySelector('input[name="model"]:checked').value;
+            const resultSection = document.getElementById('resultSection');
+            const resultContent = document.getElementById('resultContent');
+
+            // Show loading
+            resultContent.innerHTML = '<div class="loading"><span class="spinner"></span>Loading user data and calculating features...</div>';
+            resultSection.classList.add('show');
+
+            try {
+                // Call backend to process user and get features
+                const response = await fetch('http://localhost:8888/analyze-user', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        model: model
+                    })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Analysis failed');
+                }
+
+                const data = await response.json();
+                resultContent.innerHTML = formatPrediction(data.prediction, data.user_stats);
+
+            } catch (error) {
+                resultContent.innerHTML = `
+                    <div class="error">
+                        <strong>Error:</strong> ${error.message}<br>
+                        <small>Make sure the API is running on http://localhost:8888</small>
+                    </div>
+                `;
+            }
+        });
+    </script>
+</body>
+</html>
