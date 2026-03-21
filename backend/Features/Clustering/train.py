@@ -1,101 +1,104 @@
-"""Training script for Clustering Task - Member 3."""
+"""Clustering - Train & Save Model (Simplified)."""
 
 import sys
 from pathlib import Path
-
-# Add parent directories to path for shared utilities
-project_root = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(project_root))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import numpy as np
 import pandas as pd
-from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
+import joblib
 
 from core.data_loader import DataLoader
-from Features.Clustering.models import ClusteringModels
-from Features.Clustering.config import RANDOM_STATE, SAMPLE_RATINGS, ALL_GENRES
+from Features.Clustering.config import ALL_GENRES, MODELS_DIR, RANDOM_STATE, SAMPLE_RATINGS
 
 
-def prepare_data(df_ratings, df_movies):
-    """Prepare features for clustering."""
-    print("\n[DATA PREP] Preparing clustering data...")
-
-    # Sample data
-    if len(df_ratings) > SAMPLE_RATINGS:
-        df_ratings = df_ratings.sample(n=SAMPLE_RATINGS, random_state=RANDOM_STATE)
-
-    # Merge ratings with movie info
-    df = df_ratings.merge(df_movies[['movieId', 'genres']], on='movieId')
-
-    # Parse genres
-    df['genres_list'] = df['genres'].apply(lambda x: x.split('|') if isinstance(x, str) else [])
-
-    # User-genre preference matrix
-    users = df['userId'].unique()
-    features_list = []
-
-    for genre in ALL_GENRES:
-        # Average rating by user for this genre
-        user_genre_avg = df.groupby('userId').apply(
-            lambda x: x[x['genres_list'].apply(lambda g: genre in g)]['rating'].mean(),
-            include_groups=False
-        )
-        features_list.append(user_genre_avg.rename(genre))
-
-    # Add user statistics
-    user_avg_rating = df.groupby('userId')['rating'].mean()
-    user_rating_count = df.groupby('userId')['rating'].count()
-
-    features_list.append(user_avg_rating.rename('user_avg_rating'))
-    features_list.append(user_rating_count.rename('user_rating_count'))
-
-    X = pd.concat(features_list, axis=1).fillna(0)
-
-    print(f"  Features shape: {X.shape}")
-    print(f"  Genres included: {len(ALL_GENRES)}")
-
-    return X
-
-
-def main():
-    """Main training pipeline."""
-    print("\n" + "="*60)
-    print("CLUSTERING TASK - Member 3")
-    print("="*60)
-
-    # Load data
+def load_and_prepare_data():
+    """Load and prepare data for clustering."""
+    print("Loading data...")
     loader = DataLoader()
     df_ratings = loader.ratings
     df_movies = loader.movies
 
-    # Prepare data
-    X = prepare_data(df_ratings, df_movies)
+    # Sample data
+    print(f"Sampling {SAMPLE_RATINGS} ratings...")
+    df_ratings = df_ratings.sample(n=SAMPLE_RATINGS, random_state=RANDOM_STATE)
 
-    # Scale features
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
+    # Merge with genres
+    df = df_ratings.merge(df_movies[['movieId', 'genres']], on='movieId')
+    df['genres_list'] = df['genres'].apply(lambda x: x.split('|') if isinstance(x, str) else [])
 
-    print(f"\nScaled features shape: {X_scaled.shape}")
+    return df
 
-    # Train models
-    clust_models = ClusteringModels()
-    results = clust_models.train_all(X_scaled)
+def create_features(df):
+    """Create features for clustering."""
+    print("Creating features...")
+    features = []
 
-    # Save best models
-    clust_models.save_all_models()
+    # For each user
+    for user_id in df['userId'].unique():
+        user_ratings = df[df['userId'] == user_id]
 
-    # Save scaler
-    from pathlib import Path
-    models_dir = Path(__file__).parent / "models"
-    models_dir.mkdir(exist_ok=True)
-    import joblib
-    joblib.dump(scaler, models_dir / "scaler.pkl")
-    print(f"✓ Saved scaler to {models_dir / 'scaler.pkl'}")
+        # Feature: Average rating for each genre
+        feature_vector = []
+        for genre in ALL_GENRES:
+            genre_ratings = user_ratings[user_ratings['genres_list'].apply(lambda g: genre in g)]['rating']
+            avg = genre_ratings.mean() if len(genre_ratings) > 0 else 0.0
+            feature_vector.append(avg)
 
+        # Add user statistics
+        user_avg = user_ratings['rating'].mean()
+        user_count = len(user_ratings)
+        feature_vector.extend([user_avg, user_count])
+
+        features.append(feature_vector)
+
+    X = np.array(features)
+    print(f"Features shape: {X.shape}")
+
+    return X
+
+def train_and_save_model(X):
+    """Train K-Means and save model."""
+    print("Training K-Means (k=5)...")
+
+    model = KMeans(
+        n_clusters=5,
+        init='k-means++',
+        random_state=RANDOM_STATE,
+        n_jobs=-1
+    )
+    model.fit(X)
+
+    # Save model
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    model_path = MODELS_DIR / 'kmeans_best.pkl'
+    joblib.dump(model, model_path)
+    print(f"✓ Model saved: {model_path}")
+
+    # Get cluster distribution
+    clusters = model.predict(X)
+    unique, counts = np.unique(clusters, return_counts=True)
+    print(f"✓ Cluster distribution: {dict(zip(unique, counts))}")
+
+    return model
+
+def main():
+    """Main pipeline."""
     print("\n" + "="*60)
-    print("✓ Clustering training complete!")
+    print("CLUSTERING: Group Similar Users")
     print("="*60)
 
+    # Load data
+    df = load_and_prepare_data()
+
+    # Create features
+    X = create_features(df)
+
+    # Train and save
+    model = train_and_save_model(X)
+
+    print("\n✓ Clustering training complete!")
 
 if __name__ == "__main__":
     main()

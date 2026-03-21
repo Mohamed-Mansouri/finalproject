@@ -40,7 +40,7 @@ TEST_SIZE = 0.2
 TRAIN_SIZE = 0.8
 
 # Data settings
-SAMPLE_RATINGS = 5000
+SAMPLE_RATINGS = 50000
 
 # Feature settings
 N_FEATURE_DIMS = 48  # user/movie stats, biases, temporal, genres

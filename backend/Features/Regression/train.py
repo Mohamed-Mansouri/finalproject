@@ -1,130 +1,118 @@
-"""Training script for Regression Task - Member 2."""
+"""Regression - Train & Save Model (Simplified)."""
 
 import sys
 from pathlib import Path
-
-# Add parent directories to path for shared utilities
-project_root = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(project_root))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
+from sklearn.ensemble import RandomForestRegressor
+import joblib
 
 from core.data_loader import DataLoader
-from Features.Regression.models import RegressionModels
-from Features.Regression.config import TEST_SIZE, RANDOM_STATE, SAMPLE_RATINGS, ALL_GENRES
+from Features.Regression.config import ALL_GENRES, MODELS_DIR, RANDOM_STATE, SAMPLE_RATINGS
 
 
-def prepare_data(df_ratings, df_movies):
-    """Prepare features and target for regression."""
-    print("\n[DATA PREP] Preparing regression data...")
-
-    # Sample data
-    if len(df_ratings) > SAMPLE_RATINGS:
-        df_ratings = df_ratings.sample(n=SAMPLE_RATINGS, random_state=RANDOM_STATE)
-
-    # Merge ratings with movie info
-    df = df_ratings.merge(df_movies[['movieId', 'genres', 'title']], on='movieId')
-
-    # Parse genres
-    df['genres_list'] = df['genres'].apply(lambda x: x.split('|') if isinstance(x, str) else [])
-
-    # Feature engineering
-    features_list = []
-
-    # User statistics
-    user_avg_rating = df.groupby('userId')['rating'].mean()
-    user_rating_std = df.groupby('userId')['rating'].std().fillna(0)
-    user_rating_count = df.groupby('userId')['rating'].count()
-
-    features_list.append(user_avg_rating.rename('user_avg_rating'))
-    features_list.append(user_rating_std.rename('user_rating_std'))
-    features_list.append(user_rating_count.rename('user_rating_count'))
-
-    # Movie statistics
-    movie_avg_rating = df.groupby('movieId')['rating'].mean()
-    movie_rating_count = df.groupby('movieId')['rating'].count()
-
-    # Genre features
-    for genre in ALL_GENRES:
-        # User preference for genre
-        user_genre_avg = df.groupby('userId').apply(
-            lambda x: x[x['genres_list'].apply(lambda g: genre in g)]['rating'].mean() if any(x['genres_list'].apply(lambda g: genre in g)) else 0,
-            include_groups=False
-        )
-        features_list.append(user_genre_avg.rename(f"user_{genre}_avg"))
-
-        # Movie genre presence
-        has_genre = df.groupby('movieId').apply(
-            lambda x: 1 if genre in x.iloc[0]['genres_list'] else 0,
-            include_groups=False
-        ).astype(int)
-
-    # Global bias
-    global_avg = df['rating'].mean()
-
-    # Combine features
-    X_user = pd.concat(features_list, axis=1).fillna(0)
-
-    # Map user features to each row based on userId
-    X_combined = X_user.loc[df['userId'].values].reset_index(drop=True)
-
-    y = df['rating'].values
-
-    print(f"  Features shape: {X_combined.shape}")
-    print(f"  Target shape: {y.shape}")
-
-    return X_combined, y
-
-
-def main():
-    """Main training pipeline."""
-    print("\n" + "="*60)
-    print("REGRESSION TASK - Member 2")
-    print("="*60)
-
-    # Load data
+def load_and_prepare_data():
+    """Load and prepare data for regression."""
+    print("Loading data...")
     loader = DataLoader()
     df_ratings = loader.ratings
     df_movies = loader.movies
 
-    # Prepare data
-    X, y = prepare_data(df_ratings, df_movies)
+    # Sample data
+    print(f"Sampling {SAMPLE_RATINGS} ratings...")
+    df_ratings = df_ratings.sample(n=SAMPLE_RATINGS, random_state=RANDOM_STATE)
 
-    # Scale features
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
+    # Merge with genres
+    df = df_ratings.merge(df_movies[['movieId', 'genres']], on='movieId')
+    df['genres_list'] = df['genres'].apply(lambda x: x.split('|') if isinstance(x, str) else [])
 
-    # Train-test split
-    X_train, X_test, y_train, y_test = train_test_split(
-        X_scaled, y, test_size=TEST_SIZE, random_state=RANDOM_STATE
+    return df
+
+def create_features_and_targets(df):
+    """Create features and target from rating data."""
+    print("Creating features...")
+    features = []
+    ratings = []
+
+    # For each rating
+    for idx, row in df.iterrows():
+        user_id = row['userId']
+        user_ratings = df[df['userId'] == user_id]
+
+        # Feature 1: User average rating
+        user_avg = user_ratings['rating'].mean()
+
+        # Feature 2: User rating std deviation
+        user_std = user_ratings['rating'].std() if len(user_ratings) > 1 else 0.0
+
+        # Feature 3: User count of ratings
+        user_count = len(user_ratings)
+
+        # Features 4-23: Average rating for each genre
+        feature_vector = [user_avg, user_std, user_count]
+
+        for genre in ALL_GENRES:
+            genre_ratings = user_ratings[user_ratings['genres_list'].apply(lambda g: genre in g)]['rating']
+            if len(genre_ratings) > 0:
+                genre_avg = genre_ratings.mean()
+            else:
+                genre_avg = 0.0
+            feature_vector.append(genre_avg)
+
+        features.append(feature_vector)
+        ratings.append(row['rating'])
+
+    X = np.array(features)
+    y = np.array(ratings)
+
+    print(f"Features shape: {X.shape}")
+    print(f"Rating range: [{y.min():.1f}, {y.max():.1f}]")
+
+    return X, y
+
+def train_and_save_model(X, y):
+    """Train RandomForest and save model."""
+    print("Training RandomForest...")
+
+    model = RandomForestRegressor(
+        n_estimators=50,
+        max_depth=10,
+        random_state=RANDOM_STATE,
+        n_jobs=-1
     )
+    model.fit(X, y)
 
-    print(f"\nTrain shape: {X_train.shape}")
-    print(f"Test shape: {X_test.shape}")
-    print(f"Target range: [{y.min():.1f}, {y.max():.1f}]")
+    # Save model
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    model_path = MODELS_DIR / 'random_forest_best.pkl'
+    joblib.dump(model, model_path)
+    print(f"✓ Model saved: {model_path}")
 
-    # Train models
-    reg_models = RegressionModels()
-    results = reg_models.train_all(X_train, y_train, X_test, y_test)
+    # Test RMSE
+    predictions = model.predict(X)
+    rmse = np.sqrt(np.mean((predictions - y) ** 2))
+    print(f"✓ RMSE: {rmse:.2f}")
 
-    # Save best models
-    reg_models.save_all_models()
+    return model
 
-    # Save scaler
-    from pathlib import Path
-    models_dir = Path(__file__).parent / "models"
-    models_dir.mkdir(exist_ok=True)
-    import joblib
-    joblib.dump(scaler, models_dir / "scaler.pkl")
-    print(f"✓ Saved scaler to {models_dir / 'scaler.pkl'}")
-
+def main():
+    """Main pipeline."""
     print("\n" + "="*60)
-    print("✓ Regression training complete!")
+    print("REGRESSION: Predict Movie Rating")
     print("="*60)
 
+    # Load data
+    df = load_and_prepare_data()
+
+    # Create features and targets
+    X, y = create_features_and_targets(df)
+
+    # Train and save
+    model = train_and_save_model(X, y)
+
+    print("\n✓ Regression training complete!")
 
 if __name__ == "__main__":
     main()

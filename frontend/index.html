@@ -365,11 +365,11 @@
     <div class="container">
         <div class="header">
             <h1>🎬 Movie Genre Classification</h1>
-            <p>Predict user's preferred movie genre from real MovieLens data</p>
+            <p>Discover user's top 4 favorite movie genres from real MovieLens data</p>
         </div>
 
         <div class="info-box">
-            <strong>ℹ️ How it works:</strong> Enter a user ID from the MovieLens dataset. The system loads their real rating history, calculates 42 features, and predicts their favorite genre.
+            <strong>ℹ️ How it works:</strong> Enter a user ID from the MovieLens dataset. The system loads their real rating history, calculates 42 features, and predicts their top 4 favorite genres ranked by confidence.
         </div>
 
         <form id="classificationForm">
@@ -438,25 +438,31 @@
 
         // Format prediction result
         function formatPrediction(data, userStats) {
-            const genreId = data.prediction;
-            const genreName = GENRES[genreId] || `Genre ${genreId}`;
-
             let html = `
                 <div class="prediction-box">
-                    <div class="prediction-label">Predicted Favorite Genre</div>
-                    <div class="prediction-value">🎬 ${genreName}</div>
+                    <div class="prediction-label">Top Predicted Favorite Genres</div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 15px;">
+            `;
+
+            if (data.top_genres && Array.isArray(data.top_genres)) {
+                data.top_genres.forEach((genre, index) => {
+                    const confidencePercent = genre.confidence !== null ? (genre.confidence * 100).toFixed(1) : 'N/A';
+                    const confidence = genre.confidence !== null ? `${confidencePercent}%` : 'N/A';
+                    html += `
+                        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 15px; border-radius: 8px; text-align: center;">
+                            <div style="font-size: 20px; margin-bottom: 5px;">#${index + 1}</div>
+                            <div style="font-weight: bold; font-size: 16px; margin-bottom: 8px;">🎬 ${genre.genre}</div>
+                            <div style="font-size: 12px; opacity: 0.9;">Confidence: ${confidence}</div>
+                        </div>
+                    `;
+                });
+            }
+
+            html += `
+                    </div>
                     <div class="prediction-label" style="margin-top: 15px;">Model Used</div>
                     <div style="color: #333; font-weight: 600; margin-bottom: 10px;">${data.model.toUpperCase()}</div>
             `;
-
-            if (data.confidence !== null) {
-                const confidencePercent = (data.confidence * 100).toFixed(1);
-                html += `
-                    <div class="confidence">
-                        Confidence: ${confidencePercent}%
-                    </div>
-                `;
-            }
 
             if (userStats) {
                 html += `

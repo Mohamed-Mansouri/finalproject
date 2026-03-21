@@ -2,6 +2,14 @@
 
 import sys
 from pathlib import Path
+import logging
+
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 # Add project to path
 project_root = Path(__file__).parent
@@ -100,25 +108,7 @@ try:
 except Exception as e:
     print(f"✗ Recommendation - hybrid: {e}")
 
-# Load scalers
-scalers = {}
-try:
-    scalers['classification'] = joblib.load(Path(project_root) / 'Features' / 'Classification' / 'models' / 'scaler.pkl')
-    print(f"✓ Loaded Classification scaler")
-except Exception as e:
-    print(f"✗ Classification scaler: {e}")
-
-try:
-    scalers['regression'] = joblib.load(Path(project_root) / 'Features' / 'Regression' / 'models' / 'scaler.pkl')
-    print(f"✓ Loaded Regression scaler")
-except Exception as e:
-    print(f"✗ Regression scaler: {e}")
-
-try:
-    scalers['clustering'] = joblib.load(Path(project_root) / 'Features' / 'Clustering' / 'models' / 'scaler.pkl')
-    print(f"✓ Loaded Clustering scaler")
-except Exception as e:
-    print(f"✗ Clustering scaler: {e}")
+# Scalers removed - using models that don't need scaling
 
 print("\n" + "="*60)
 
@@ -301,8 +291,10 @@ class UserAnalysisRequest(BaseModel):
 
 @app.post("/analyze-user")
 def analyze_user(request: UserAnalysisRequest) -> dict:
-    """Analyze real user and predict genre."""
+    """Analyze real user and predict top favorite genres."""
     try:
+        logger.info(f"Classification request - User ID: {request.user_id}, Model: {request.model}")
+
         # Load data
         loader = DataLoader()
         df_ratings = loader.ratings
@@ -311,30 +303,43 @@ def analyze_user(request: UserAnalysisRequest) -> dict:
         # Calculate features for user
         features, user_stats = calculate_user_features(request.user_id, df_ratings, df_movies)
 
-        # Scale features using saved scaler
-        if 'classification' not in scalers:
-            raise ValueError("Classification scaler not loaded")
-
-        scaler = scalers['classification']
-        features_scaled = scaler.transform(features.reshape(1, -1))
-
         # Make prediction
         if request.model not in clf_loaded:
             raise ValueError(f"Model '{request.model}' not available")
 
-        model = clf_loaded[request.model]
-        prediction = model.predict(features_scaled)[0]
+        model_path = Path(project_root) / 'Features' / 'Classification' / 'models' / f'{request.model}_best.pkl'
+        logger.info(f"Using model: {model_path}")
 
-        confidence = None
+        model = clf_loaded[request.model]
+
+        # Get top 4 genre predictions with probabilities
+        top_genres = []
         if hasattr(model, 'predict_proba'):
-            proba = model.predict_proba(features_scaled)[0]
-            confidence = float(np.max(proba))
+            proba = model.predict_proba(features.reshape(1, -1))[0]
+            # Get top 4 genre indices sorted by confidence
+            top_indices = np.argsort(proba)[-4:][::-1]
+
+            from Features.Classification.config import ALL_GENRES
+            for idx in top_indices:
+                if idx < len(ALL_GENRES):
+                    top_genres.append({
+                        "genre": ALL_GENRES[idx],
+                        "confidence": float(proba[idx])
+                    })
+        else:
+            # If model doesn't support probabilities, just return the single prediction
+            prediction = model.predict(features_scaled)[0]
+            from Features.Classification.config import ALL_GENRES
+            if prediction < len(ALL_GENRES):
+                top_genres.append({
+                    "genre": ALL_GENRES[prediction],
+                    "confidence": None
+                })
 
         return {
             "prediction": {
                 "model": request.model,
-                "prediction": int(prediction),
-                "confidence": confidence
+                "top_genres": top_genres
             },
             "user_stats": user_stats
         }
@@ -392,6 +397,8 @@ class UserMovieRatingRequest(BaseModel):
 def predict_user_movie_rating(request: UserMovieRatingRequest) -> dict:
     """Predict rating for a specific user-movie pair."""
     try:
+        logger.info(f"Regression request - User ID: {request.user_id}, Movie ID: {request.movie_id}, Model: {request.model}")
+
         # Load data
         loader = DataLoader()
         df_ratings = loader.ratings
@@ -430,19 +437,15 @@ def predict_user_movie_rating(request: UserMovieRatingRequest) -> dict:
         # Create feature array
         features = np.array(features_list).reshape(1, -1)
 
-        # Scale features using saved scaler
-        if 'regression' not in scalers:
-            raise ValueError("Regression scaler not loaded")
-
-        scaler = scalers['regression']
-        features_scaled = scaler.transform(features)
-
-        # Predict
+        # Predict (no scaling needed)
         if request.model not in reg_loaded:
             raise ValueError(f"Model '{request.model}' not available")
 
+        model_path = Path(project_root) / 'Features' / 'Regression' / 'models' / f'{request.model}_best.pkl'
+        logger.info(f"Using model: {model_path}")
+
         model = reg_loaded[request.model]
-        prediction = model.predict(features_scaled)[0]
+        prediction = model.predict(features)[0]
 
         # Clamp to valid rating range
         prediction = max(0.0, min(5.0, float(prediction)))
@@ -512,6 +515,8 @@ class ClusteringAnalysisRequest(BaseModel):
 def analyze_user_clustering(request: ClusteringAnalysisRequest) -> dict:
     """Analyze user and assign to cluster."""
     try:
+        logger.info(f"Clustering request - User ID: {request.user_id}, Model: {request.model}")
+
         # Load data
         loader = DataLoader()
         df_ratings = loader.ratings
@@ -546,19 +551,15 @@ def analyze_user_clustering(request: ClusteringAnalysisRequest) -> dict:
         # Create feature array
         features = np.array(features_list).reshape(1, -1)
 
-        # Scale features using saved scaler
-        if 'clustering' not in scalers:
-            raise ValueError("Clustering scaler not loaded")
-
-        scaler = scalers['clustering']
-        features_scaled = scaler.transform(features)
-
-        # Get cluster assignment
+        # Get cluster assignment (no scaling needed)
         if request.model not in clust_loaded:
             raise ValueError(f"Model '{request.model}' not available")
 
+        model_path = Path(project_root) / 'Features' / 'Clustering' / 'models' / f'{request.model}_best.pkl'
+        logger.info(f"Using model: {model_path}")
+
         model = clust_loaded[request.model]
-        cluster = model.predict(features_scaled)[0]
+        cluster = model.predict(features)[0]
 
         return {
             "model": request.model,
@@ -595,6 +596,10 @@ def get_recommendations(request: RecommendationRequest) -> RecommendationRespons
         )
 
     try:
+        logger.info(f"Recommendation request - User ID: {request.user_id}, Model: {request.model}, N: {request.n_recommendations}")
+        model_path = Path(project_root) / 'Features' / 'Recommendation' / 'models' / f'{request.model}_best.pkl'
+        logger.info(f"Using model: {model_path}")
+
         loader = DataLoader()
         df_ratings = loader.ratings
         df_movies = loader.movies

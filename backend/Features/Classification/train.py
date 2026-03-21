@@ -1,145 +1,127 @@
-"""Training script for Classification Task - Member 1."""
+"""Classification - Train & Save Model (Simplified)."""
 
 import sys
 from pathlib import Path
-
-# Add parent directories to path for shared utilities
-project_root = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(project_root))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split, StratifiedShuffleSplit
-from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+import joblib
 
 from core.data_loader import DataLoader
-from Features.Classification.models import ClassificationModels
-from Features.Classification.config import TEST_SIZE, RANDOM_STATE, SAMPLE_RATINGS, ALL_GENRES
+from Features.Classification.config import ALL_GENRES, MODELS_DIR, RANDOM_STATE, SAMPLE_RATINGS
 
-
-def prepare_data(df_ratings, df_movies):
-    """Prepare features and target for classification."""
-    print("\n[DATA PREP] Preparing classification data...")
-
-    # Sample data
-    if len(df_ratings) > SAMPLE_RATINGS:
-        df_ratings = df_ratings.sample(n=SAMPLE_RATINGS, random_state=RANDOM_STATE)
-
-    # Merge ratings with movie genres
-    df = df_ratings.merge(df_movies[['movieId', 'genres']], on='movieId')
-
-    # Parse genres
-    df['genres_list'] = df['genres'].apply(lambda x: x.split('|') if isinstance(x, str) else [])
-
-    # Target: top genre (first genre)
-    df['top_genre'] = df['genres_list'].apply(lambda x: x[0] if len(x) > 0 else "(no genres listed)")
-
-    # Filter valid genres
-    df = df[df['top_genre'].isin(ALL_GENRES)].copy()
-
-    # Feature engineering
-    features_list = []
-
-    for genre in ALL_GENRES:
-        # Average rating by user for this genre
-        user_genre_avg = df.groupby('userId').apply(
-            lambda x: x[x['genres_list'].apply(lambda g: genre in g)]['rating'].mean(),
-            include_groups=False
-        )
-        features_list.append(user_genre_avg.rename(f"avg_{genre}"))
-
-        # Proportion of ratings in this genre
-        user_genre_prop = df.groupby('userId').apply(
-            lambda x: (x['genres_list'].apply(lambda g: genre in g).sum() / len(x)) if len(x) > 0 else 0,
-            include_groups=False
-        )
-        features_list.append(user_genre_prop.rename(f"prop_{genre}"))
-
-    # Additional features
-    user_stats = df.groupby('userId').agg({
-        'rating': ['mean', 'std', 'count'],
-        'timestamp': ['max', 'min']
-    }).fillna(0)
-    user_stats.columns = ['rating_mean', 'rating_std', 'rating_count', 'timestamp_max', 'timestamp_min']
-    features_list.append(user_stats['rating_mean'].rename('user_avg_rating'))
-    features_list.append(user_stats['rating_count'].rename('user_movie_count'))
-
-    X = pd.concat(features_list, axis=1).fillna(0)
-
-    # Target
-    y = df.groupby('userId')['top_genre'].agg(lambda x: x.mode()[0] if len(x.mode()) > 0 else "(no genres listed)")
-    y = y[X.index]
-
-    # Align
-    common_users = X.index.intersection(y.index)
-    X = X.loc[common_users]
-    y = y.loc[common_users]
-
-    # Filter out rare genres (appear in < 2 users) for stratified split
-    genre_counts = y.value_counts()
-    valid_genres = genre_counts[genre_counts >= 2].index
-    mask = y.isin(valid_genres)
-    X = X[mask]
-    y = y[mask]
-
-    print(f"  Features shape: {X.shape}")
-    print(f"  Target shape: {y.shape}")
-    print(f"  Classes: {y.nunique()}")
-
-    return X, y
-
-
-def main():
-    """Main training pipeline."""
-    print("\n" + "="*60)
-    print("CLASSIFICATION TASK - Member 1")
-    print("="*60)
-
-    # Load data
+def load_and_prepare_data():
+    """Load and prepare data for classification."""
+    print("Loading data...")
     loader = DataLoader()
     df_ratings = loader.ratings
     df_movies = loader.movies
 
-    # Prepare data
-    X, y = prepare_data(df_ratings, df_movies)
+    # Sample data
+    print(f"Sampling {SAMPLE_RATINGS} ratings...")
+    df_ratings = df_ratings.sample(n=SAMPLE_RATINGS, random_state=RANDOM_STATE)
 
-    # Encode target
-    from sklearn.preprocessing import LabelEncoder
-    le = LabelEncoder()
-    y_encoded = le.fit_transform(y)
+    # Merge with genres
+    df = df_ratings.merge(df_movies[['movieId', 'genres']], on='movieId')
+    df['genres_list'] = df['genres'].apply(lambda x: x.split('|') if isinstance(x, str) else [])
 
-    # Scale features
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
+    return df
 
-    # Train-test split (stratified to ensure all classes in both sets)
-    sss = StratifiedShuffleSplit(n_splits=1, test_size=TEST_SIZE, random_state=RANDOM_STATE)
-    train_idx, test_idx = next(sss.split(X_scaled, y_encoded))
-    X_train, X_test = X_scaled[train_idx], X_scaled[test_idx]
-    y_train, y_test = y_encoded[train_idx], y_encoded[test_idx]
+def create_features_and_targets(df):
+    """Create features and target from user data."""
+    print("Creating features...")
+    features = []
+    targets = []
 
-    print(f"\nTrain shape: {X_train.shape}")
-    print(f"Test shape: {X_test.shape}")
+    # For each user
+    for user_id in df['userId'].unique():
+        user_ratings = df[df['userId'] == user_id]
 
-    # Train models
-    clf_models = ClassificationModels()
-    results = clf_models.train_all(X_train, y_train, X_test, y_test)
+        if len(user_ratings) < 5:  # Skip users with few ratings
+            continue
 
-    # Save best model
-    clf_models.save_all_models()
+        # Feature vector for each genre
+        feature_vector = []
+        for genre in ALL_GENRES:
+            genre_mask = user_ratings['genres_list'].apply(lambda g: genre in g)
+            genre_ratings = user_ratings[genre_mask]['rating']
 
-    # Save scaler
-    from pathlib import Path
-    models_dir = Path(__file__).parent / "models"
-    models_dir.mkdir(exist_ok=True)
-    import joblib
-    joblib.dump(scaler, models_dir / "scaler.pkl")
-    print(f"✓ Saved scaler to {models_dir / 'scaler.pkl'}")
+            # Average rating for this genre
+            avg = genre_ratings.mean() if len(genre_ratings) > 0 else 0.0
+            feature_vector.append(avg)
 
+            # Proportion of ratings in this genre
+            prop = len(genre_ratings) / len(user_ratings) if len(user_ratings) > 0 else 0.0
+            feature_vector.append(prop)
+
+        # Add user statistics
+        user_avg = user_ratings['rating'].mean()
+        user_count = len(user_ratings)
+        feature_vector.extend([user_avg, user_count])
+
+        features.append(feature_vector)
+
+        # Target: most watched genre
+        most_watched = None
+        max_count = 0
+        for genre in ALL_GENRES:
+            count = user_ratings['genres_list'].apply(lambda g: genre in g).sum()
+            if count > max_count:
+                max_count = count
+                most_watched = genre
+
+        if most_watched:
+            targets.append(ALL_GENRES.index(most_watched))
+
+    X = np.array(features)
+    y = np.array(targets)
+
+    print(f"Features shape: {X.shape}")
+    print(f"Classes: {len(set(y))}")
+
+    return X, y
+
+def train_and_save_model(X, y):
+    """Train Decision Tree and save model."""
+    print("Training Decision Tree...")
+
+    model = DecisionTreeClassifier(
+        max_depth=10,
+        min_samples_split=5,
+        random_state=RANDOM_STATE
+    )
+    model.fit(X, y)
+
+    # Save model
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    model_path = MODELS_DIR / 'svm_best.pkl'
+    joblib.dump(model, model_path)
+    print(f"✓ Model saved: {model_path}")
+
+    # Calculate accuracy
+    accuracy = model.score(X, y)
+    print(f"✓ Training Accuracy: {accuracy:.2%}")
+
+    return model
+
+def main():
+    """Main pipeline."""
     print("\n" + "="*60)
-    print("✓ Classification training complete!")
+    print("CLASSIFICATION: Predict User's Favorite Genre")
     print("="*60)
 
+    # Load data
+    df = load_and_prepare_data()
+
+    # Create features and targets
+    X, y = create_features_and_targets(df)
+
+    # Train and save
+    model = train_and_save_model(X, y)
+
+    print("\n✓ Classification training complete!")
 
 if __name__ == "__main__":
     main()
