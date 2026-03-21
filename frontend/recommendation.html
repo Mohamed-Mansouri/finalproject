@@ -394,11 +394,12 @@
 
             recs.forEach((rec, index) => {
                 const title = rec.title || `Movie ${rec.movie_id}`;
+                const similarityScore = rec.similarity_score ? (rec.similarity_score * 100).toFixed(1) : 'N/A';
                 html += `
                     <div class="recommendation-card">
                         <div class="rec-rank">#${index + 1} Recommendation</div>
                         <div class="rec-movie-id">${title}</div>
-                        <div class="rec-score">Movie ID: ${rec.movie_id} | Score: ${(0.95 - index * 0.05).toFixed(2)}</div>
+                        <div class="rec-score">Movie ID: ${rec.movie_id} | Similarity: ${similarityScore}%</div>
                     </div>
                 `;
             });
@@ -421,7 +422,7 @@
             resultSection.classList.add('show');
 
             try {
-                const response = await fetch('http://localhost:8888/recommend', {
+                const response = await fetch('http://localhost:8889/recommendation/recommend', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -445,7 +446,7 @@
                 resultContent.innerHTML = `
                     <div class="error">
                         <strong>Error:</strong> ${error.message}<br>
-                        <small>Make sure the API is running on http://localhost:8888</small>
+                        <small>Make sure the API is running on http://localhost:8889</small>
                     </div>
                 `;
             }

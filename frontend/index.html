@@ -497,7 +497,7 @@
 
             try {
                 // Call backend to process user and get features
-                const response = await fetch('http://localhost:8888/analyze-user', {
+                const response = await fetch('http://localhost:8889/classification/analyze-user', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -520,7 +520,7 @@
                 resultContent.innerHTML = `
                     <div class="error">
                         <strong>Error:</strong> ${error.message}<br>
-                        <small>Make sure the API is running on http://localhost:8888</small>
+                        <small>Make sure the API is running on http://localhost:8889</small>
                     </div>
                 `;
             }

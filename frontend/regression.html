@@ -444,7 +444,7 @@
             resultSection.classList.add('show');
 
             try {
-                const response = await fetch('http://localhost:8888/predict-rating-user-movie', {
+                const response = await fetch('http://localhost:8889/regression/predict-rating', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -468,7 +468,7 @@
                 resultContent.innerHTML = `
                     <div class="error">
                         <strong>Error:</strong> ${error.message}<br>
-                        <small>Make sure the API is running on http://localhost:8888</small>
+                        <small>Make sure the API is running on http://localhost:8889</small>
                     </div>
                 `;
             }

@@ -370,9 +370,13 @@
                         <input type="radio" name="model" value="kmeans" checked>
                         <strong>K-Means</strong> (Best for user segmentation) ⭐
                     </label>
+                    <label>
+                        <input type="radio" name="model" value="dbscan">
+                        <strong>DBSCAN</strong> (Density-based clustering)
+                    </label>
                 </div>
-                <div style="color: #999; font-size: 12px; margin-top: 10px;">
-                    K-Means partitions users into 4-5 balanced segments based on genre preferences.
+                <div style="color: #999; font-size: 12px; margin-top: 10px;" id="algoDescription">
+                    K-Means partitions users into 4 balanced segments based on genre preferences. Users with -1 are outliers.
                 </div>
             </div>
 
@@ -404,22 +408,40 @@
             document.getElementById('resultSection').classList.remove('show');
         }
 
-        function getClusterName(clusterId) {
-            const names = {
-                0: "Cluster 1: Core Users",
-                1: "Cluster 2: Drama Lovers",
-                2: "Cluster 3: Action Fans",
-                3: "Cluster 4: Diverse Tastes",
-                4: "Cluster 5: Sci-Fi Enthusiasts",
-                5: "Cluster 6: Documentary Viewers",
-                "-1": "Outlier: Unique Preferences"
-            };
-            return names[clusterId] || `Cluster ${clusterId}`;
+        function getClusterName(clusterId, model) {
+            if (model === 'kmeans') {
+                const names = {
+                    0: "Cluster 1: Core Users",
+                    1: "Cluster 2: Drama Lovers",
+                    2: "Cluster 3: Action Fans",
+                    3: "Cluster 4: Diverse Tastes"
+                };
+                return names[clusterId] || `Cluster ${clusterId}`;
+            } else if (model === 'dbscan') {
+                if (clusterId === -1) {
+                    return "Noise: Outlier Preferences";
+                } else {
+                    return `Cluster ${clusterId}: Dense Region`;
+                }
+            }
+            return `Cluster ${clusterId}`;
         }
+
+        // Update algorithm description on model change
+        document.querySelectorAll('input[name="model"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                const description = document.getElementById('algoDescription');
+                if (e.target.value === 'kmeans') {
+                    description.textContent = 'K-Means partitions users into 4 balanced segments based on genre preferences.';
+                } else if (e.target.value === 'dbscan') {
+                    description.textContent = 'DBSCAN finds dense clusters of similar users. Points with cluster -1 are noise (outliers).';
+                }
+            });
+        });
 
         function formatClusterResult(data) {
             const clusterId = data.cluster;
-            const clusterName = getClusterName(clusterId);
+            const clusterName = getClusterName(clusterId, data.model);
 
             let html = `
                 <div class="cluster-box">
@@ -427,7 +449,9 @@
                     <div class="cluster-value">${clusterId}</div>
                     <div class="cluster-badge">${clusterName}</div>
                     <div class="cluster-label" style="margin-top: 15px;">Algorithm Used</div>
-                    <div style="color: #333; font-weight: 600; margin-bottom: 10px;">${data.model.toUpperCase()}</div>
+                    <div style="color: #333; font-weight: 600; margin-bottom: 10px;">
+                        ${data.model.toUpperCase() === 'KMEANS' ? 'K-Means Clustering' : 'DBSCAN Clustering'}
+                    </div>
                 </div>
             `;
 
@@ -446,7 +470,7 @@
             resultSection.classList.add('show');
 
             try {
-                const response = await fetch('http://localhost:8888/analyze-user-clustering', {
+                const response = await fetch('http://localhost:8889/clustering/analyze-user', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -469,7 +493,7 @@
                 resultContent.innerHTML = `
                     <div class="error">
                         <strong>Error:</strong> ${error.message}<br>
-                        <small>Make sure the API is running on http://localhost:8888</small>
+                        <small>Make sure the API is running on http://localhost:8889</small>
                     </div>
                 `;
             }

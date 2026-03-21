@@ -14,7 +14,7 @@ import joblib
 from core.data_loader import DataLoader
 from Features.Clustering.config import (
     ALL_GENRES, MODELS_DIR, RANDOM_STATE, SAMPLE_RATINGS,
-    CLUSTERING_PARAMS
+    CLUSTERING_PARAMS, DBSCANPredictor
 )
 
 
@@ -101,9 +101,12 @@ def train_and_save_models(X, user_ids):
     )
     dbscan_clusters = dbscan_model.fit_predict(X_scaled)
 
-    # Save DBSCAN model
+    # Wrap DBSCAN for prediction capability
+    dbscan_predictor = DBSCANPredictor(dbscan_model, X_scaled, dbscan_clusters)
+
+    # Save DBSCAN model with predictor wrapper
     dbscan_path = MODELS_DIR / 'dbscan_best.pkl'
-    joblib.dump({'model': dbscan_model, 'scaler': scaler}, dbscan_path)
+    joblib.dump({'model': dbscan_predictor, 'scaler': scaler}, dbscan_path)
 
     # Get cluster distribution
     unique_db, counts_db = np.unique(dbscan_clusters, return_counts=True)

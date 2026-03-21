@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python Features/Classification/train.py)"
+      "Bash(python Features/Classification/train.py)",
+      "Bash(curl -s -X POST http://localhost:8888/analyze-user-clustering -H \"Content-Type: application/json\" -d '{\"\"user_id\"\": 1, \"\"model\"\": \"\"dbscan\"\"}')"
     ]
   }
 }

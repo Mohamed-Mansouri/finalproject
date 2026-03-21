@@ -18,4 +18,4 @@ if __name__ == "__main__":
     print("\nInteractive docs: http://localhost:8888/docs")
     print("="*60 + "\n")
 
-    uvicorn.run(app, host="0.0.0.0", port=8888)
+    uvicorn.run(app, host="0.0.0.0", port=8889)
