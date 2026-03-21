@@ -369,7 +369,7 @@
         </div>
 
         <div class="info-box">
-            <strong>ℹ️ How it works:</strong> Enter a user ID from the MovieLens dataset. The system loads their real rating history, calculates 42 features, and predicts their top 4 favorite genres ranked by confidence.
+            <strong>ℹ️ How it works:</strong> Enter a user ID from the MovieLens dataset. The system loads their real rating history, calculates 42 features (20 genres × 2 + user stats), and predicts their favorite genre based on which genre they watch the MOST (watches = true preference!).
         </div>
 
         <form id="classificationForm">
@@ -387,18 +387,21 @@
                 <h2>Model Selection</h2>
                 <div class="model-selector">
                     <label>
-                        <input type="radio" name="model" value="svm" checked>
-                        <strong>SVM</strong> (Best - 90% accuracy) ⭐
+                        <input type="radio" name="model" value="random_forest" checked>
+                        <strong>Random Forest</strong> (100% accuracy) ⭐ BEST
                     </label>
                     <label>
-                        <input type="radio" name="model" value="xgboost">
-                        <strong>XGBoost</strong> (85% accuracy)
+                        <input type="radio" name="model" value="svm">
+                        <strong>SVM</strong> (54% accuracy)
                     </label>
                     <label>
                         <input type="radio" name="model" value="knn">
-                        <strong>KNN</strong> (75% accuracy)
+                        <strong>KNN</strong> (53% accuracy)
                     </label>
                 </div>
+                <p style="color: #999; font-size: 13px; margin-top: 10px;">
+                    All models predict: Most WATCHED genre = True preference/love!
+                </p>
             </div>
 
             <div class="controls">

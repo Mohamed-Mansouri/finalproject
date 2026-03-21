@@ -1,4 +1,4 @@
-"""Clustering - Train & Save Model (Simplified)."""
+"""Clustering - Train & Save Models (Aligned with ML.ipynb)."""
 
 import sys
 from pathlib import Path
@@ -6,23 +6,24 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans
+from sklearn.cluster import KMeans, DBSCAN
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
 import joblib
 
 from core.data_loader import DataLoader
-from Features.Clustering.config import ALL_GENRES, MODELS_DIR, RANDOM_STATE, SAMPLE_RATINGS
+from Features.Clustering.config import (
+    ALL_GENRES, MODELS_DIR, RANDOM_STATE, SAMPLE_RATINGS,
+    CLUSTERING_PARAMS
+)
 
 
 def load_and_prepare_data():
     """Load and prepare data for clustering."""
     print("Loading data...")
     loader = DataLoader()
-    df_ratings = loader.ratings
+    df_ratings = loader.load_ratings_sample(nrows=SAMPLE_RATINGS)
     df_movies = loader.movies
-
-    # Sample data
-    print(f"Sampling {SAMPLE_RATINGS} ratings...")
-    df_ratings = df_ratings.sample(n=SAMPLE_RATINGS, random_state=RANDOM_STATE)
 
     # Merge with genres
     df = df_ratings.merge(df_movies[['movieId', 'genres']], on='movieId')
@@ -31,57 +32,99 @@ def load_and_prepare_data():
     return df
 
 def create_features(df):
-    """Create features for clustering."""
+    """Create features for clustering (matching ML.ipynb)."""
     print("Creating features...")
     features = []
+    user_ids = []
 
     # For each user
     for user_id in df['userId'].unique():
         user_ratings = df[df['userId'] == user_id]
 
-        # Feature: Average rating for each genre
+        # Feature 1-20: Average rating for each genre
         feature_vector = []
         for genre in ALL_GENRES:
-            genre_ratings = user_ratings[user_ratings['genres_list'].apply(lambda g: genre in g)]['rating']
+            genre_mask = user_ratings['genres_list'].apply(lambda g: genre in g)
+            genre_ratings = user_ratings[genre_mask]['rating']
             avg = genre_ratings.mean() if len(genre_ratings) > 0 else 0.0
             feature_vector.append(avg)
 
-        # Add user statistics
+        # Feature 21: User average rating
         user_avg = user_ratings['rating'].mean()
+        feature_vector.append(user_avg)
+
+        # Feature 22: User count of ratings
         user_count = len(user_ratings)
-        feature_vector.extend([user_avg, user_count])
+        feature_vector.append(user_count)
 
         features.append(feature_vector)
+        user_ids.append(user_id)
 
     X = np.array(features)
     print(f"Features shape: {X.shape}")
 
-    return X
+    return X, user_ids
 
-def train_and_save_model(X):
-    """Train K-Means and save model."""
-    print("Training K-Means (k=5)...")
+def train_and_save_models(X, user_ids):
+    """Train K-Means and DBSCAN, and generate PCA visualization."""
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    results = {}
 
-    model = KMeans(
-        n_clusters=5,
-        init='k-means++',
-        random_state=RANDOM_STATE,
+    # Scale features
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(X)
+
+    # 1. K-Means
+    print("\n[1/3] Training K-Means...")
+    kmeans_model = KMeans(
+        n_clusters=CLUSTERING_PARAMS['kmeans']['n_clusters'],
+        n_init=CLUSTERING_PARAMS['kmeans']['n_init'],
+        random_state=CLUSTERING_PARAMS['kmeans']['random_state'],
         n_jobs=-1
     )
-    model.fit(X)
+    kmeans_clusters = kmeans_model.fit_predict(X_scaled)
 
-    # Save model
-    MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    model_path = MODELS_DIR / 'kmeans_best.pkl'
-    joblib.dump(model, model_path)
-    print(f"✓ Model saved: {model_path}")
+    # Save K-Means model
+    kmeans_path = MODELS_DIR / 'kmeans_best.pkl'
+    joblib.dump({'model': kmeans_model, 'scaler': scaler}, kmeans_path)
 
     # Get cluster distribution
-    clusters = model.predict(X)
-    unique, counts = np.unique(clusters, return_counts=True)
-    print(f"✓ Cluster distribution: {dict(zip(unique, counts))}")
+    unique_km, counts_km = np.unique(kmeans_clusters, return_counts=True)
+    km_dist = dict(zip(unique_km, counts_km))
+    print(f"[OK] K-Means - Cluster distribution: {km_dist}")
+    results['kmeans'] = km_dist
 
-    return model
+    # 2. DBSCAN
+    print("\n[2/3] Training DBSCAN...")
+    dbscan_model = DBSCAN(
+        eps=CLUSTERING_PARAMS['dbscan']['eps'],
+        min_samples=CLUSTERING_PARAMS['dbscan']['min_samples']
+    )
+    dbscan_clusters = dbscan_model.fit_predict(X_scaled)
+
+    # Save DBSCAN model
+    dbscan_path = MODELS_DIR / 'dbscan_best.pkl'
+    joblib.dump({'model': dbscan_model, 'scaler': scaler}, dbscan_path)
+
+    # Get cluster distribution
+    unique_db, counts_db = np.unique(dbscan_clusters, return_counts=True)
+    db_dist = dict(zip(unique_db, counts_db))
+    n_clusters_db = len(set(dbscan_clusters)) - (1 if -1 in dbscan_clusters else 0)
+    n_noise_db = list(dbscan_clusters).count(-1)
+    print(f"[OK] DBSCAN - Clusters: {n_clusters_db}, Noise points: {n_noise_db}, Distribution: {db_dist}")
+    results['dbscan'] = db_dist
+
+    # 3. PCA for visualization
+    print("\n[3/3] Computing PCA for visualization...")
+    pca_model = PCA(n_components=CLUSTERING_PARAMS['pca']['n_components'])
+    X_pca = pca_model.fit_transform(X_scaled)
+
+    # Save PCA model
+    pca_path = MODELS_DIR / 'pca_visualization.pkl'
+    joblib.dump({'model': pca_model, 'scaler': scaler, 'X_pca': X_pca}, pca_path)
+    print(f"[OK] PCA - Explained variance ratio: {pca_model.explained_variance_ratio_}")
+
+    return results
 
 def main():
     """Main pipeline."""
@@ -93,10 +136,17 @@ def main():
     df = load_and_prepare_data()
 
     # Create features
-    X = create_features(df)
+    X, user_ids = create_features(df)
 
     # Train and save
-    model = train_and_save_model(X)
+    results = train_and_save_models(X, user_ids)
+
+    # Summary
+    print("\n" + "="*60)
+    print("TRAINING SUMMARY")
+    print("="*60)
+    print(f"K-Means distribution: {results['kmeans']}")
+    print(f"DBSCAN distribution: {results['dbscan']}")
 
     print("\n✓ Clustering training complete!")
 

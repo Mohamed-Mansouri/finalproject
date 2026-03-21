@@ -43,7 +43,7 @@ TEST_SIZE = 0.2
 TRAIN_SIZE = 0.8
 
 # Data settings
-SAMPLE_RATINGS = 50000
+SAMPLE_RATINGS = 300000
 
 # Genre list
 ALL_GENRES = [

@@ -26,12 +26,8 @@ import uvicorn
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 
 from core.data_loader import DataLoader
-from Features.Classification.models import ClassificationModels
 from Features.Classification.config import ALL_GENRES as CLASSIFICATION_GENRES
 from Features.Regression.config import ALL_GENRES as REGRESSION_GENRES
-from Features.Regression.models import RegressionModels
-from Features.Clustering.models import ClusteringModels
-from Features.Recommendation.models import RecommendationModels
 
 app = FastAPI(
     title="Movie Recommendation System API",
@@ -48,65 +44,46 @@ app.add_middleware(
     allow_headers=["*"],  # Allow all headers
 )
 
-# Initialize model loaders
+# Load all models from disk
 print("Loading all models...")
-classification_models = ClassificationModels()
-regression_models = RegressionModels()
-clustering_models = ClusteringModels()
-recommendation_models = RecommendationModels()
 
-# Load Classification models
 clf_loaded = {}
-for model_name in ['knn', 'svm', 'xgboost']:
-    try:
-        clf_loaded[model_name] = classification_models.load_model(model_name)
-        print(f"✓ Loaded Classification - {model_name}")
-    except Exception as e:
-        print(f"✗ Classification - {model_name}: {e}")
-
-# Load Regression models
 reg_loaded = {}
-for model_name in ['ridge', 'polynomial', 'random_forest']:
-    try:
-        reg_loaded[model_name] = regression_models.load_model(model_name)
-        print(f"✓ Loaded Regression - {model_name}")
-    except Exception as e:
-        print(f"✗ Regression - {model_name}: {e}")
-
-# Load Clustering models
 clust_loaded = {}
-for model_name in ['kmeans', 'dbscan']:
-    try:
-        clust_loaded[model_name] = clustering_models.load_model(model_name)
-        print(f"✓ Loaded Clustering - {model_name}")
-    except Exception as e:
-        print(f"✗ Clustering - {model_name}: {e}")
-
-# Load Recommendation models
 rec_loaded = {}
-try:
-    collab_model = recommendation_models.load_model('collaborative')
-    rec_loaded['collaborative'] = collab_model
-    recommendation_models.models['collaborative'] = collab_model
-    print(f"✓ Loaded Recommendation - collaborative")
-except Exception as e:
-    print(f"✗ Recommendation - collaborative: {e}")
 
-try:
-    content_model = recommendation_models.load_model('content')
-    rec_loaded['content'] = content_model
-    recommendation_models.models['content'] = content_model
-    print(f"✓ Loaded Recommendation - content")
-except Exception as e:
-    print(f"✗ Recommendation - content: {e}")
+# Load Classification (all 3 models)
+for model_name in ['random_forest', 'svm', 'knn']:
+    try:
+        clf_path = project_root / 'Features' / 'Classification' / 'models' / f'{model_name}_best.pkl'
+        clf_loaded[model_name] = joblib.load(clf_path)
+        print(f"[OK] Loaded Classification - {model_name}")
+    except Exception as e:
+        print(f"[FAIL] Classification - {model_name}: {e}")
 
+# Load Regression
 try:
-    hybrid_model = recommendation_models.load_model('hybrid')
-    rec_loaded['hybrid'] = hybrid_model
-    recommendation_models.models['hybrid'] = hybrid_model
-    print(f"✓ Loaded Recommendation - hybrid")
+    reg_path = project_root / 'Features' / 'Regression' / 'models' / 'random_forest_best.pkl'
+    reg_loaded['random_forest'] = joblib.load(reg_path)
+    print("[OK] Loaded Regression - random_forest")
 except Exception as e:
-    print(f"✗ Recommendation - hybrid: {e}")
+    print(f"[FAIL] Regression - random_forest: {e}")
+
+# Load Clustering
+try:
+    clust_path = project_root / 'Features' / 'Clustering' / 'models' / 'kmeans_best.pkl'
+    clust_loaded['kmeans'] = joblib.load(clust_path)
+    print("[OK] Loaded Clustering - kmeans")
+except Exception as e:
+    print(f"[FAIL] Clustering - kmeans: {e}")
+
+# Load Recommendation
+try:
+    rec_path = project_root / 'Features' / 'Recommendation' / 'models' / 'hybrid_best.pkl'
+    rec_loaded['hybrid'] = joblib.load(rec_path)
+    print("[OK] Loaded Recommendation - hybrid")
+except Exception as e:
+    print(f"[FAIL] Recommendation - hybrid: {e}")
 
 # Scalers removed - using models that don't need scaling
 
