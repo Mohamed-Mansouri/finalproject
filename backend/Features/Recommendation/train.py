@@ -132,11 +132,12 @@ def train_and_save_hybrid_model(collab_matrix, content_features, movie_ids_conte
 
     print(f"Aligned matrix shape: collaborative={collab_aligned.shape}, content={content_aligned.shape}")
 
-    # Combine with weighted hybrid approach
-    hybrid_matrix = (
-        collab_aligned * COLLABORATIVE_RATIO +
-        content_aligned * CONTENT_RATIO
-    )
+    # Combine with weighted hybrid approach - concatenate features
+    # Weight each set and concatenate
+    collab_weighted = collab_aligned * COLLABORATIVE_RATIO
+    content_weighted = content_aligned * CONTENT_RATIO
+
+    hybrid_matrix = np.hstack([collab_weighted, content_weighted])
 
     print(f"Hybrid matrix shape: {hybrid_matrix.shape}")
 
@@ -164,8 +165,8 @@ def train_and_save_hybrid_model(collab_matrix, content_features, movie_ids_conte
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     model_path = MODELS_DIR / 'hybrid_recommendation_best.pkl'
     joblib.dump(recommendation_model, model_path)
-    print(f"✓ Model saved: {model_path}")
-    print(f"✓ Model contains {len(common_movies)} movies")
+    print(f"[OK] Model saved: {model_path}")
+    print(f"[OK] Model contains {len(common_movies)} movies")
 
     return recommendation_model
 
@@ -185,7 +186,7 @@ def main():
     # Train and save
     model = train_and_save_hybrid_model(collab_matrix, content_features, movie_ids_content)
 
-    print("\n✓ Recommendation training complete!")
+    print("\n[OK] Recommendation training complete!")
 
 if __name__ == "__main__":
     main()

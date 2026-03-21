@@ -79,8 +79,7 @@ def train_and_save_models(X, user_ids):
     kmeans_model = KMeans(
         n_clusters=CLUSTERING_PARAMS['kmeans']['n_clusters'],
         n_init=CLUSTERING_PARAMS['kmeans']['n_init'],
-        random_state=CLUSTERING_PARAMS['kmeans']['random_state'],
-        n_jobs=-1
+        random_state=CLUSTERING_PARAMS['kmeans']['random_state']
     )
     kmeans_clusters = kmeans_model.fit_predict(X_scaled)
 
@@ -148,7 +147,7 @@ def main():
     print(f"K-Means distribution: {results['kmeans']}")
     print(f"DBSCAN distribution: {results['dbscan']}")
 
-    print("\n✓ Clustering training complete!")
+    print("\n[OK] Clustering training complete!")
 
 if __name__ == "__main__":
     main()

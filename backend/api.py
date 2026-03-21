@@ -52,34 +52,43 @@ reg_loaded = {}
 clust_loaded = {}
 rec_loaded = {}
 
-# Load Classification (all 3 models)
-for model_name in ['random_forest', 'svm', 'knn']:
+# Load Classification (all 3 models: KNN, SVM, XGBoost)
+for model_name in ['knn', 'svm', 'xgboost']:
     try:
         clf_path = project_root / 'Features' / 'Classification' / 'models' / f'{model_name}_best.pkl'
-        clf_loaded[model_name] = joblib.load(clf_path)
+        model_data = joblib.load(clf_path)
+        # KNN and SVM have scaler; XGBoost doesn't
+        if isinstance(model_data, dict):
+            clf_loaded[model_name] = model_data
+        else:
+            clf_loaded[model_name] = model_data
         print(f"[OK] Loaded Classification - {model_name}")
     except Exception as e:
         print(f"[FAIL] Classification - {model_name}: {e}")
 
-# Load Regression
-try:
-    reg_path = project_root / 'Features' / 'Regression' / 'models' / 'random_forest_best.pkl'
-    reg_loaded['random_forest'] = joblib.load(reg_path)
-    print("[OK] Loaded Regression - random_forest")
-except Exception as e:
-    print(f"[FAIL] Regression - random_forest: {e}")
+# Load Regression (3 models: Ridge, PolyRidge, RandomForest)
+for model_name in ['ridge', 'polynomial_ridge', 'random_forest']:
+    try:
+        reg_path = project_root / 'Features' / 'Regression' / 'models' / f'{model_name}_best.pkl'
+        model_data = joblib.load(reg_path)
+        reg_loaded[model_name] = model_data
+        print(f"[OK] Loaded Regression - {model_name}")
+    except Exception as e:
+        print(f"[FAIL] Regression - {model_name}: {e}")
 
-# Load Clustering
-try:
-    clust_path = project_root / 'Features' / 'Clustering' / 'models' / 'kmeans_best.pkl'
-    clust_loaded['kmeans'] = joblib.load(clust_path)
-    print("[OK] Loaded Clustering - kmeans")
-except Exception as e:
-    print(f"[FAIL] Clustering - kmeans: {e}")
+# Load Clustering (2 models: KMeans, DBSCAN)
+for model_name in ['kmeans', 'dbscan']:
+    try:
+        clust_path = project_root / 'Features' / 'Clustering' / 'models' / f'{model_name}_best.pkl'
+        model_data = joblib.load(clust_path)
+        clust_loaded[model_name] = model_data
+        print(f"[OK] Loaded Clustering - {model_name}")
+    except Exception as e:
+        print(f"[FAIL] Clustering - {model_name}: {e}")
 
-# Load Recommendation
+# Load Recommendation (hybrid model)
 try:
-    rec_path = project_root / 'Features' / 'Recommendation' / 'models' / 'hybrid_best.pkl'
+    rec_path = project_root / 'Features' / 'Recommendation' / 'models' / 'hybrid_recommendation_best.pkl'
     rec_loaded['hybrid'] = joblib.load(rec_path)
     print("[OK] Loaded Recommendation - hybrid")
 except Exception as e:
@@ -287,12 +296,22 @@ def analyze_user(request: UserAnalysisRequest) -> dict:
         model_path = Path(project_root) / 'Features' / 'Classification' / 'models' / f'{request.model}_best.pkl'
         logger.info(f"Using model: {model_path}")
 
-        model = clf_loaded[request.model]
+        model_data = clf_loaded[request.model]
+
+        # Handle both dict (with scaler) and direct model formats
+        features_for_pred = features.reshape(1, -1)
+        if isinstance(model_data, dict):
+            model = model_data['model']
+            scaler = model_data.get('scaler')
+            if scaler:
+                features_for_pred = scaler.transform(features_for_pred)
+        else:
+            model = model_data
 
         # Get top 4 genre predictions with probabilities
         top_genres = []
         if hasattr(model, 'predict_proba'):
-            proba = model.predict_proba(features.reshape(1, -1))[0]
+            proba = model.predict_proba(features_for_pred)[0]
             # Get top 4 genre indices sorted by confidence
             top_indices = np.argsort(proba)[-4:][::-1]
 
@@ -305,7 +324,7 @@ def analyze_user(request: UserAnalysisRequest) -> dict:
                     })
         else:
             # If model doesn't support probabilities, just return the single prediction
-            prediction = model.predict(features_scaled)[0]
+            prediction = model.predict(features_for_pred)[0]
             from Features.Classification.config import ALL_GENRES
             if prediction < len(ALL_GENRES):
                 top_genres.append({
@@ -414,15 +433,26 @@ def predict_user_movie_rating(request: UserMovieRatingRequest) -> dict:
         # Create feature array
         features = np.array(features_list).reshape(1, -1)
 
-        # Predict (no scaling needed)
+        # Predict
         if request.model not in reg_loaded:
             raise ValueError(f"Model '{request.model}' not available")
 
         model_path = Path(project_root) / 'Features' / 'Regression' / 'models' / f'{request.model}_best.pkl'
         logger.info(f"Using model: {model_path}")
 
-        model = reg_loaded[request.model]
-        prediction = model.predict(features)[0]
+        model_data = reg_loaded[request.model]
+
+        # Handle both dict (with scaler) and direct model formats
+        features_for_pred = features
+        if isinstance(model_data, dict):
+            model = model_data['model']
+            scaler = model_data.get('scaler')
+            if scaler:
+                features_for_pred = scaler.transform(features)
+        else:
+            model = model_data
+
+        prediction = model.predict(features_for_pred)[0]
 
         # Clamp to valid rating range
         prediction = max(0.0, min(5.0, float(prediction)))
@@ -528,14 +558,31 @@ def analyze_user_clustering(request: ClusteringAnalysisRequest) -> dict:
         # Create feature array
         features = np.array(features_list).reshape(1, -1)
 
-        # Get cluster assignment (no scaling needed)
+        # Get cluster assignment
         if request.model not in clust_loaded:
             raise ValueError(f"Model '{request.model}' not available")
 
         model_path = Path(project_root) / 'Features' / 'Clustering' / 'models' / f'{request.model}_best.pkl'
         logger.info(f"Using model: {model_path}")
 
-        model = clust_loaded[request.model]
+        model_data = clust_loaded[request.model]
+
+        # Handle both dict (with scaler) and direct model formats
+        if isinstance(model_data, dict):
+            model = model_data['model']
+            scaler = model_data.get('scaler')
+            if scaler:
+                features = scaler.transform(features)
+        else:
+            model = model_data
+            # Try to scale if scaler is available
+            try:
+                scaler = model_data.get('scaler') if hasattr(model_data, 'get') else None
+                if scaler:
+                    features = scaler.transform(features)
+            except:
+                pass
+
         cluster = model.predict(features)[0]
 
         return {
