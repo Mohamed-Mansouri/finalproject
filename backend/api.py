@@ -188,13 +188,13 @@ def classification_info():
         "task": "classification",
         "description": "Predict user's top genre preference",
         "available_models": list(clf_loaded.keys()),
-        "default_model": "svm",
-        "feature_count": 42
+        "default_model": "xgboost",
+        "feature_count": 44
     }
 
 
-def calculate_user_features(user_id: int, df_ratings: pd.DataFrame, df_movies: pd.DataFrame):
-    """Calculate 42 features for a user from their rating history."""
+def calculate_user_features(user_id: int, df_ratings: pd.DataFrame, df_movies: pd.DataFrame, df_genome: pd.DataFrame = None):
+    """Calculate 44 features for a user from their rating history."""
     # Filter ratings for this user
     user_ratings = df_ratings[df_ratings['userId'] == user_id].copy()
 
@@ -204,14 +204,27 @@ def calculate_user_features(user_id: int, df_ratings: pd.DataFrame, df_movies: p
     # Merge with movie genres
     user_data = user_ratings.merge(df_movies[['movieId', 'genres']], on='movieId')
 
+    # Merge with genome scores if available
+    if df_genome is not None:
+        df_genome_agg = df_genome.groupby('movieId')['relevance'].mean().reset_index()
+        df_genome_agg.rename(columns={'relevance': 'avg_tag_score'}, inplace=True)
+        user_data = user_data.merge(df_genome_agg, on='movieId', how='left')
+        user_data['avg_tag_score'].fillna(0, inplace=True)
+    else:
+        user_data['avg_tag_score'] = 0.0
+
     # Parse genres
     user_data['genres_list'] = user_data['genres'].apply(
         lambda x: x.split('|') if isinstance(x, str) else []
     )
 
+    # Calculate movie popularity (number of ratings per movie)
+    movie_counts = df_ratings.groupby('movieId').size().reset_index(name='movie_popularity')
+    user_data = user_data.merge(movie_counts, on='movieId', how='left')
+
     features = []
 
-    # Calculate features for each genre
+    # Calculate features for each genre (40 features: 20 genres × 2)
     for genre in CLASSIFICATION_GENRES:
         # Average rating for this genre
         genre_ratings = user_data[user_data['genres_list'].apply(lambda g: genre in g)]['rating']
@@ -227,8 +240,19 @@ def calculate_user_features(user_id: int, df_ratings: pd.DataFrame, df_movies: p
     user_avg_rating = user_data['rating'].mean()
     user_movie_count = len(user_data)
 
+    # Feature 41: User average rating
     features.append(user_avg_rating)
+
+    # Feature 42: User count of ratings
     features.append(user_movie_count)
+
+    # Feature 43: Average popularity of rated movies
+    avg_popularity = user_data['movie_popularity'].mean()
+    features.append(avg_popularity)
+
+    # Feature 44: User average tag score
+    user_avg_tag_score = user_data['avg_tag_score'].mean()
+    features.append(user_avg_tag_score)
 
     return np.array(features), {
         'user_id': user_id,
@@ -247,8 +271,8 @@ def classify(request: ClassificationRequest) -> ClassificationResponse:
             detail=f"Model '{request.model}' not available. Use: {list(clf_loaded.keys())}"
         )
 
-    if len(request.features) != 42:
-        raise HTTPException(status_code=400, detail=f"Expected 42 features, got {len(request.features)}")
+    if len(request.features) != 44:
+        raise HTTPException(status_code=400, detail=f"Expected 44 features, got {len(request.features)}")
 
     try:
         X = np.array(request.features).reshape(1, -1)
@@ -285,9 +309,10 @@ def analyze_user(request: UserAnalysisRequest) -> dict:
         loader = DataLoader()
         df_ratings = loader.ratings
         df_movies = loader.movies
+        df_genome = loader.genome_scores
 
         # Calculate features for user
-        features, user_stats = calculate_user_features(request.user_id, df_ratings, df_movies)
+        features, user_stats = calculate_user_features(request.user_id, df_ratings, df_movies, df_genome)
 
         # Make prediction
         if request.model not in clf_loaded:
@@ -416,19 +441,58 @@ def predict_user_movie_rating(request: UserMovieRatingRequest) -> dict:
             lambda x: x.split('|') if isinstance(x, str) else []
         )
 
-        # Calculate user features
+        # Get movie genres
+        movie_genres = movie_info.iloc[0]['genres']
+        movie_genres_list = movie_genres.split('|') if isinstance(movie_genres, str) else []
+
+        # Calculate user statistics
         user_avg = user_ratings['rating'].mean()
         user_std = user_ratings['rating'].std() if len(user_ratings) > 1 else 0.0
+        user_min = user_ratings['rating'].min()
+        user_max = user_ratings['rating'].max()
         user_count = len(user_ratings)
 
-        # Build all 23 features for regression
-        features_list = [user_avg, user_std, user_count]
+        # Calculate movie statistics
+        movie_ratings = df_ratings[df_ratings['movieId'] == request.movie_id]
+        movie_avg = movie_ratings['rating'].mean() if len(movie_ratings) > 0 else 0.0
+        movie_std = movie_ratings['rating'].std() if len(movie_ratings) > 1 else 0.0
+        movie_min = movie_ratings['rating'].min() if len(movie_ratings) > 0 else 0.0
+        movie_max = movie_ratings['rating'].max() if len(movie_ratings) > 0 else 0.0
+        movie_count = len(movie_ratings)
 
-        # Add genre preferences (20 genres)
+        # Calculate global mean for bias
+        global_mean = df_ratings['rating'].mean()
+
+        # Bias features
+        user_bias = user_avg - global_mean
+        movie_bias = movie_avg - global_mean
+        user_movie_bias = user_bias + movie_bias
+
+        # Popularity features
+        max_count = df_ratings.groupby('movieId').size().max()
+        movie_popularity = movie_count / max_count if max_count > 0 else 0.0
+        log_movie_popularity = np.log1p(movie_count)
+
+        # Activity features
+        log_user_activity = np.log1p(user_count)
+        activity_popularity_ratio = user_count / (movie_count + 1)
+
+        # Cross feature
+        user_movie_interaction = user_avg * movie_avg
+
+        # Build feature vector (37 features total)
+        features_list = [
+            user_avg, user_std, user_min, user_max, user_count,  # 5 user stats
+            movie_avg, movie_std, movie_min, movie_max, movie_count,  # 5 movie stats
+            user_bias, movie_bias, user_movie_bias,  # 3 biases
+            movie_popularity, log_movie_popularity,  # 2 popularity
+            log_user_activity,  # 1 activity
+            user_movie_interaction,  # 1 interaction
+        ]
+
+        # Add genre dummies (20 genres)
         for genre in REGRESSION_GENRES:
-            genre_ratings = user_ratings[user_ratings['genres_list'].apply(lambda g: genre in g)]['rating']
-            genre_avg = genre_ratings.mean() if len(genre_ratings) > 0 else 0.0
-            features_list.append(genre_avg)
+            features_list.append(1 if genre in movie_genres_list else 0)
 
         # Create feature array
         features = np.array(features_list).reshape(1, -1)
@@ -612,71 +676,61 @@ def recommendation_info():
 
 @app.post("/recommend", response_model=RecommendationResponse)
 def get_recommendations(request: RecommendationRequest) -> RecommendationResponse:
-    """Get movie recommendations for user."""
-    if request.model not in rec_loaded:
+    """Get movie recommendations for user using hybrid model."""
+    # For now, only hybrid model is available
+    if "hybrid" not in rec_loaded:
         raise HTTPException(
             status_code=400,
-            detail=f"Model '{request.model}' not available. Use: {list(rec_loaded.keys())}"
+            detail="Recommendation model not available"
         )
 
     try:
-        logger.info(f"Recommendation request - User ID: {request.user_id}, Model: {request.model}, N: {request.n_recommendations}")
-        model_path = Path(project_root) / 'Features' / 'Recommendation' / 'models' / f'{request.model}_best.pkl'
-        logger.info(f"Using model: {model_path}")
+        logger.info(f"Recommendation request - User ID: {request.user_id}, N: {request.n_recommendations}")
 
         loader = DataLoader()
         df_ratings = loader.ratings
         df_movies = loader.movies
 
-        # Get user's rated movies to find a representative item for content-based
+        # Get user's rated movies
         user_ratings = df_ratings[df_ratings['userId'] == request.user_id]
         if len(user_ratings) == 0:
             raise ValueError(f"User {request.user_id} not found in dataset")
 
-        # Find user's highest rated movie for content-based reference
+        # Load hybrid model
+        hybrid_model = rec_loaded['hybrid']
+        knn = hybrid_model['knn']
+        hybrid_matrix = hybrid_model['hybrid_matrix']
+        movie_ids = hybrid_model['movie_ids']
+
+        # Find user's highest rated movie to use as query point
         highest_rated = user_ratings.loc[user_ratings['rating'].idxmax()]
-        user_movie_id = highest_rated['movieId']
+        query_movie_id = highest_rated['movieId']
 
-        # Get the factorized index mapping from training data
-        # We need to create the same mapping as in training
-        df = df_ratings.merge(df_movies[['movieId', 'genres']], on='movieId')
-        user_factorized, user_unique = pd.factorize(df['userId'])
-        movie_factorized, movie_unique = pd.factorize(df['movieId'])
+        # Find movie index in the hybrid matrix
+        if query_movie_id not in movie_ids:
+            # If exact movie not in model, find closest movie user rated
+            for movie_id in user_ratings['movieId']:
+                if movie_id in movie_ids:
+                    query_movie_id = movie_id
+                    break
+            else:
+                raise ValueError(f"User {request.user_id} has no rated movies in training data")
 
-        # Find indices for this user and movie
-        user_list = user_unique.tolist()
-        movie_list = movie_unique.tolist()
+        # Get movie index in hybrid matrix
+        movie_idx = int(np.where(movie_ids == query_movie_id)[0][0])
 
-        if request.user_id not in user_list or user_movie_id not in movie_list:
-            raise ValueError(f"User {request.user_id} or movie {user_movie_id} not in training data")
+        # Get the query vector from hybrid matrix
+        query_vector = hybrid_matrix[movie_idx:movie_idx+1]
 
-        user_idx = user_list.index(request.user_id)
-        movie_idx = movie_list.index(user_movie_id)
+        # Find nearest neighbors (recommendations)
+        # n_neighbors includes the query movie itself, so add 1
+        distances, indices = knn.kneighbors(query_vector, n_neighbors=request.n_recommendations + 1)
 
-        if request.model == "collaborative":
-            # Get recommendations from collaborative filtering
-            recommendations = recommendation_models.recommend_collaborative(
-                user_idx,
-                n_recommendations=request.n_recommendations
-            )
-        elif request.model == "content":
-            # Get recommendations using user's highest-rated movie
-            recommendations = recommendation_models.recommend_content(
-                movie_idx,
-                n_recommendations=request.n_recommendations
-            )
-        else:  # hybrid
-            # Get recommendations using both approaches
-            recommendations = recommendation_models.recommend_hybrid(
-                user_idx,
-                movie_idx,
-                n_recommendations=request.n_recommendations
-            )
+        # Filter out the query movie and get recommended movie IDs
+        rec_indices = [idx for idx in indices[0] if idx != movie_idx][:request.n_recommendations]
+        rec_movie_ids = [movie_ids[idx] for idx in rec_indices]
 
-        # Convert movie indices back to movie IDs
-        rec_movie_ids = [movie_list[idx] for idx in recommendations if idx < len(movie_list)]
-
-        # Convert movie IDs to dicts with titles
+        # Get movie titles
         movie_dict = dict(zip(df_movies['movieId'], df_movies['title']))
 
         recommendations_with_titles = [
@@ -688,13 +742,14 @@ def get_recommendations(request: RecommendationRequest) -> RecommendationRespons
         ]
 
         return RecommendationResponse(
-            model=request.model,
+            model="hybrid",
             user_id=request.user_id,
             recommendations=recommendations_with_titles
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        logger.error(f"Recommendation error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
